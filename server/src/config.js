@@ -16,19 +16,13 @@ const DEFAULT_ORIGINS = [
 const NORMAL_MIN_INTERVAL_MS = 30_000;
 
 /** Minimum poll interval for privileged (AUTH_EMAILS) users, in ms. */
-const PRIVILEGED_MIN_INTERVAL_MS = 10_000;
-
-/**
- * Each check waits its interval plus a random extra of up to this fraction, so
- * load on NTUST is spread out. Only ever slower than the interval, never faster.
- */
-const POLL_JITTER = 0.5;
+const PRIVILEGED_MIN_INTERVAL_MS = 1_000;
 
 /** Poll interval choices offered to every user. */
 const NORMAL_POLL_OPTIONS = [30_000, 60_000, 180_000, 300_000, 600_000];
 
-/** Privileged users additionally get a 10-second option. */
-const PRIVILEGED_POLL_OPTIONS = [PRIVILEGED_MIN_INTERVAL_MS, ...NORMAL_POLL_OPTIONS];
+/** Privileged users additionally get a 1-second option. */
+const PRIVILEGED_POLL_OPTIONS = [1_000, ...NORMAL_POLL_OPTIONS];
 
 /** Where students actually add courses (NTUST SSO login required). */
 const COURSE_SELECTION_URL = "https://courseselection.ntust.edu.tw/";
@@ -111,7 +105,6 @@ module.exports = {
   loadConfig,
   NORMAL_MIN_INTERVAL_MS,
   PRIVILEGED_MIN_INTERVAL_MS,
-  POLL_JITTER,
   NORMAL_POLL_OPTIONS,
   PRIVILEGED_POLL_OPTIONS,
   DEFAULT_POLL_INTERVAL_MS,

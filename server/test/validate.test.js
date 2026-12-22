@@ -58,8 +58,7 @@ test("parseSearch requires a semester and a meaningful query", () => {
 
 test("parsePrefs enforces per-user interval options", () => {
   assert.equal(v.parsePrefs({ pollInterval: 1000 }, false).error, "invalid_interval");
-  assert.equal(v.parsePrefs({ pollInterval: 10_000 }, true).value.pollInterval, 10_000);
-  assert.equal(v.parsePrefs({ pollInterval: 1000 }, true).error, "invalid_interval");
+  assert.equal(v.parsePrefs({ pollInterval: 1000 }, true).value.pollInterval, 1000);
   assert.equal(v.parsePrefs({ pollInterval: "60000" }, false).error, "invalid_interval");
 });
 
@@ -88,6 +87,6 @@ test("normalizePrefs drops tampered stored values", () => {
   assert.equal(p.email, false);
   assert.equal(p.discordWebhook, "");
   assert.equal(p.discordUserId, "");
-  assert.equal(p.pollInterval, 10_000); // clamped; the poller then applies the per-user floor
+  assert.equal(p.pollInterval, 1000); // clamped; the poller then applies the per-user floor
   assert.equal(v.normalizePrefs({ pollInterval: "NaN" }).pollInterval, 60000);
 });

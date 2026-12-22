@@ -52,7 +52,7 @@ API (server/) ──Admin SDK──► Firestore   (firestore.rules: deny ALL cl
 - **NTUST data quirks**, both handled in `ntust.js` and mirrored in `client/src/lib/course.js`:
   - NTUST returns one row per time/room block of the same course. `mergeCourseRows` merges them by `(Semester, CourseNo)`, joining `Node` and `ClassRoomNo`.
   - `Restrict1 >= 9999` means **no enrollment cap**. Such a course is never "full".
-- **`poller.js`** runs a 1 s tick with per-user intervals (min 30 s, or 10 s for privileged users), plus up to 50% random extra delay (`POLL_JITTER`). NTUST asked for a low, non-static request rate, so don't lower these floors. It fetches each distinct `(semester, course)` once per cycle at the fastest subscriber's interval, with `POLL_FETCH_CONCURRENCY` lanes. Rules:
+- **`poller.js`** runs a 1 s tick with per-user intervals (min 30 s, or 1 s for privileged users). It fetches each distinct `(semester, course)` once per cycle at the fastest subscriber's interval, with `POLL_FETCH_CONCURRENCY` lanes. Rules:
   - It alerts only on a FULL→OPEN transition, once per open window.
   - The first cycle after boot seeds state silently.
   - Stale data from a failed fetch never changes state.

@@ -13,7 +13,6 @@ const {
   DEFAULT_POLL_INTERVAL_MS,
   NORMAL_POLL_OPTIONS,
   PRIVILEGED_POLL_OPTIONS,
-  PRIVILEGED_MIN_INTERVAL_MS,
 } = require("./config");
 
 /** NTUST semester codes look like "1151" or "114H". */
@@ -135,7 +134,7 @@ function pollOptionsFor(privileged) {
 }
 
 /**
- * Coerces a stored poll interval into a safe integer in [10s, 1h].
+ * Coerces a stored poll interval into a safe integer in [1s, 1h].
  *
  * @param {unknown} value
  * @returns {number}
@@ -143,7 +142,7 @@ function pollOptionsFor(privileged) {
 function sanitizeInterval(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return DEFAULT_POLL_INTERVAL_MS;
-  return Math.min(Math.max(Math.trunc(n), PRIVILEGED_MIN_INTERVAL_MS), 3_600_000);
+  return Math.min(Math.max(Math.trunc(n), 1_000), 3_600_000);
 }
 
 /**

@@ -137,10 +137,10 @@ test("session + me bootstrap payload", async (t) => {
   assert.equal(s.json.user.email, "alice@example.com");
   assert.deepEqual(s.json.watchlist, []);
   assert.equal(s.json.limits.privileged, false);
-  assert.ok(!s.json.limits.pollOptions.includes(10_000));
+  assert.ok(!s.json.limits.pollOptions.includes(1000));
   const boss = await call("/api/session", { method: "POST", token: BOSS });
   assert.equal(boss.json.limits.privileged, true);
-  assert.ok(boss.json.limits.pollOptions.includes(10_000));
+  assert.ok(boss.json.limits.pollOptions.includes(1000));
 });
 
 test("watch uses server-side NTUST metadata, ignores client-supplied fields", async (t) => {
@@ -200,7 +200,7 @@ test("prefs: validation and privileged intervals", async (t) => {
   t.after(close);
   await call("/api/session", { method: "POST", token: ALICE });
   await call("/api/session", { method: "POST", token: BOSS });
-  const fast = await call("/api/me/prefs", { method: "PUT", token: ALICE, body: { email: true, pollInterval: 10_000 } });
+  const fast = await call("/api/me/prefs", { method: "PUT", token: ALICE, body: { email: true, pollInterval: 1000 } });
   assert.equal(fast.json.code, "invalid_interval");
   const ssrf = await call("/api/me/prefs", {
     method: "PUT",
@@ -210,7 +210,7 @@ test("prefs: validation and privileged intervals", async (t) => {
   assert.equal(ssrf.json.code, "invalid_webhook");
   const ok = await call("/api/me/prefs", { method: "PUT", token: ALICE, body: { email: true, discord: true, discordWebhook: HOOK, pollInterval: 60000 } });
   assert.equal(ok.status, 200);
-  assert.equal((await call("/api/me/prefs", { method: "PUT", token: BOSS, body: { email: true, pollInterval: 10_000 } })).status, 200);
+  assert.equal((await call("/api/me/prefs", { method: "PUT", token: BOSS, body: { email: true, pollInterval: 1000 } })).status, 200);
 });
 
 test("test notification reports real per-channel outcomes and is rate limited", async (t) => {
