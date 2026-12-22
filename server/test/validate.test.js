@@ -45,11 +45,26 @@ test("parseSearch requires a semester and a meaningful query", () => {
   assert.equal(v.parseSearch({ semester: "1151", courseNo: "C" }).error, "empty_query");
   assert.equal(v.parseSearch({ semester: "1151", courseNo: "CS'--" }).error, "invalid_course_no");
   assert.deepEqual(v.parseSearch({ semester: "1151", courseNo: "cs 3" }).value, {
+    lang: "zh",
     semester: "1151",
+    category: "all",
+    department: "",
+    dimension: "",
+    keyword: "",
     courseNo: "CS3",
     courseName: "",
     teacher: "",
+    level: "",
+    option: "",
+    campus: "",
+    ntustOnly: false,
   });
+  const q = { semester: "1151", courseNo: "CS3" };
+  assert.equal(v.parseSearch({ ...q, level: "graduate", ntustOnly: true }).value.level, "graduate");
+  assert.equal(v.parseSearch({ ...q, level: "admin" }).error, "invalid_body");
+  assert.equal(v.parseSearch({ ...q, level: ["graduate"] }).error, "invalid_body");
+  assert.equal(v.parseSearch({ ...q, ntustOnly: "yes" }).error, "invalid_body");
+  assert.equal(v.parseSearch({ semester: "1151", level: "graduate" }).error, "empty_query");
   // Legacy capitalised keys still work.
   assert.equal(v.parseSearch({ Semester: "114H", CourseName: "Java" }).value.courseName, "Java");
   // Non-string fields are dropped, not forwarded.
@@ -89,4 +104,30 @@ test("normalizePrefs drops tampered stored values", () => {
   assert.equal(p.discordUserId, "");
   assert.equal(p.pollInterval, 1000); // clamped; the poller then applies the per-user floor
   assert.equal(v.normalizePrefs({ pollInterval: "NaN" }).pollInterval, 60000);
+});
+
+test("parseSearch: categories are allow-listed and broad queries rejected", () => {
+  const p = (b) => v.parseSearch({ semester: "1151", ...b });
+  for (const category of ["general", "pe", "chinese", "foreign", "education"]) assert.equal(p({ category }).value.category, category);
+  assert.equal(p({ category: "department" }).error, "department_required");
+  assert.equal(p({ category: "department", department: "CS" }).value.department, "CS");
+  for (const department of ["cs", "CS3", "C", ["CS"], { a: 1 }]) assert.equal(p({ category: "department", department }).error, "invalid_body");
+  // Unfiltered NTU System searches take NTUST 20+ seconds.
+  assert.equal(p({ category: "ntu" }).error, "ntu_query_required");
+  assert.equal(p({ category: "ntu", teacher: "陳" }).error, "ntu_query_required");
+  assert.equal(p({ category: "ntu", courseName: "微積分" }).value.courseName, "微積分");
+  // Filters alone would return ~2000 courses.
+  assert.equal(p({ campus: "main" }).error, "empty_query");
+  assert.equal(p({ option: "emi" }).error, "empty_query");
+  for (const bad of [{ category: "x" }, { category: "constructor" }, { campus: "Main_Campus" }, { option: "eng" }, { dimension: "Z" }, { category: ["pe"] }]) {
+    assert.equal(p({ courseNo: "CS", ...bad }).error, "invalid_body");
+  }
+  assert.equal(p({ courseNo: "CS", lang: "en" }).value.lang, "en");
+  assert.equal(p({ courseNo: "CS", lang: "fr" }).error, "invalid_body");
+  assert.equal(p({ keyword: "陳" }).error, "empty_query");
+  assert.equal(p({ keyword: { a: 1 } }).error, "empty_query");
+  assert.equal(p({ keyword: " 微積分\u0000 " }).value.keyword, "微積分");
+  assert.equal(p({ category: "ntu", keyword: "微積分" }).value.keyword, "微積分");
+  // A course number can't escape its category.
+  assert.equal(p({ category: "pe", courseNo: "CS" }).value.courseNo, "");
 });

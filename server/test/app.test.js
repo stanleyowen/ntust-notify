@@ -295,3 +295,29 @@ test("alerts get a 30-day expiry; re-enabling renews it", async (t) => {
   assert.ok(on.json.course.alertsExpireAt >= r.json.course.alertsExpireAt);
   assert.equal((await call("/api/me", { token: ALICE })).json.limits.alertDurationDays, 30);
 });
+
+test("live watchlist overlays English text without touching seats or stored data", async (t) => {
+  const { call, ntust, store, close } = await boot();
+  t.after(close);
+  ntust.set("1151", { CourseNo: "CS3003301", CourseName: "離散數學", Restrict1: "80", ChooseStudent: 79, en: { CourseName: "Discrete Mathematics", ChooseStudent: 1 } });
+  await call("/api/session", { method: "POST", token: ALICE });
+  await call("/api/watchlist/CS3003301", { method: "PUT", token: ALICE, body: { semester: "1151" } });
+  const name = async (qs) => (await call(`/api/watchlist/live${qs}`, { token: ALICE })).json.courses[0];
+  assert.equal((await name("")).CourseName, "離散數學");
+  const en = await name("?lang=en");
+  assert.deepEqual([en.CourseName, en.ChooseStudent], ["Discrete Mathematics", 79]);
+  assert.equal((await name("?lang=en&lang=x")).CourseName, "離散數學");
+  assert.equal(store.getWatched("alice", "CS3003301").CourseName, "離散數學");
+});
+
+test("course details need sign-in and valid parameters", async (t) => {
+  const { call, ntust, close } = await boot();
+  t.after(close);
+  ntust.set("1151", { CourseNo: "CS3003301", CourseName: "離散數學" });
+  const get = (path, token = ALICE) => call(`/api/courses/${path}`, { token });
+  assert.equal((await get("1151/CS3003301", null)).status, 401);
+  assert.equal((await get("1151/CS3003301?lang=en")).json.details.objectives, "en");
+  assert.equal((await get("nope/CS3003301")).json.code, "invalid_semester");
+  assert.equal((await get("1151/CS%26a%3D1")).json.code, "invalid_course_no");
+  assert.equal((await get("1151/CS0000000")).status, 404);
+});

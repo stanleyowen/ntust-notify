@@ -27,6 +27,22 @@ const COURSE_NO_PARTIAL_RE = /^[A-Z0-9]{0,12}$/;
 /** Discord user IDs are numeric snowflakes. */
 const DISCORD_ID_RE = /^\d{15,22}$/;
 
+/**
+ * Allowed values for each search option. Only these keys ever reach the NTUST
+ * client, which maps them to upstream parameters; raw values are never passed on.
+ */
+const SEARCH_OPTIONS = {
+  lang: new Set(["zh", "en"]),
+  category: new Set(["all", "department", "general", "pe", "chinese", "foreign", "education", "ntu"]),
+  // Mutually exclusive: NTUST returns nothing when both flags are set.
+  level: new Set(["", "undergraduate", "graduate"]),
+  // General-education dimension.
+  dimension: new Set(["", "A", "B", "C", "D", "E", "F"]),
+  option: new Set(["", "english", "emi", "pbl", "distance", "innovative", "mentor", "intensive"]),
+  campus: new Set(["", "main", "hwahsia", "hsinchu"]),
+};
+const DEPARTMENT_RE = /^[A-Z]{2}$/;
+
 const DISCORD_HOSTS = new Set([
   "discord.com",
   "discordapp.com",
@@ -71,29 +87,68 @@ function parseCourseNo(value) {
 }
 
 /**
+ * Course-data language from a query string; anything unexpected means Chinese.
+ *
+ * @param {unknown} value
+ * @returns {"zh" | "en"}
+ */
+const parseLang = (value) => (value === "en" ? "en" : "zh");
+
+/**
+ * @typedef {{
+ *   lang: "zh" | "en", semester: string, category: string, department: string, dimension: string,
+ *   keyword: string, courseNo: string, courseName: string, teacher: string,
+ *   level: string, option: string, campus: string, ntustOnly: boolean,
+ * }} SearchQuery
+ */
+
+/**
  * Validates a course search request body.
  *
+ * Queries that would return a huge slice of the catalogue are rejected: they
+ * take NTUST 10–20+ seconds and are useless to the user.
+ *
  * @param {unknown} body
- * @returns {{ value?: { semester: string, courseNo: string, courseName: string, teacher: string }, error?: string }}
+ * @returns {{ value?: SearchQuery, error?: string }}
  */
 function parseSearch(body) {
   const b = body && typeof body === "object" ? body : {};
   const semester = parseSemester(b.semester ?? b.Semester);
   if (!semester) return { error: "invalid_semester" };
 
-  const rawNo = typeof (b.courseNo ?? b.CourseNo) === "string" ? (b.courseNo ?? b.CourseNo) : "";
+  const lang = b.lang ?? "zh";
+  const category = b.category ?? "all";
+  const level = b.level ?? "";
+  const dimension = b.dimension ?? "";
+  const option = b.option ?? "";
+  const campus = b.campus ?? "";
+  const ntustOnly = b.ntustOnly ?? false;
+  for (const [key, value] of Object.entries({ lang, category, level, dimension, option, campus })) {
+    if (!SEARCH_OPTIONS[key].has(value)) return { error: "invalid_body" };
+  }
+  if (typeof ntustOnly !== "boolean") return { error: "invalid_body" };
+
+  const department = category === "department" ? (b.department ?? "") : "";
+  if (category === "department") {
+    if (department === "") return { error: "department_required" };
+    if (typeof department !== "string" || !DEPARTMENT_RE.test(department)) return { error: "invalid_body" };
+  }
+
+  // Every other category fixes the course-number prefix itself.
+  const rawNo = category === "all" && typeof (b.courseNo ?? b.CourseNo) === "string" ? (b.courseNo ?? b.CourseNo) : "";
   const courseNo = rawNo.replace(/\s+/g, "").toUpperCase();
   if (!COURSE_NO_PARTIAL_RE.test(courseNo)) return { error: "invalid_course_no" };
 
   const courseName = cleanText(b.courseName ?? b.CourseName, 60);
   const teacher = cleanText(b.teacher ?? b.CourseTeacher, 40);
+  // One box for code, title or instructor; the NTUST client works out which.
+  const keyword = cleanText(b.keyword, 60);
 
-  // Single-character name/teacher queries return most of the catalogue —
-  // expensive upstream and useless to the user. Course numbers need ≥2 chars.
-  const meaningful = courseNo.length >= 2 || courseName.length >= 1 || teacher.length >= 1;
-  if (!meaningful) return { error: "empty_query" };
+  // Filters alone don't count here: they'd still match most of the catalogue.
+  if (category === "all" && keyword.length < 2 && courseNo.length < 2 && !courseName && !teacher) return { error: "empty_query" };
+  if (category === "ntu" && keyword.length < 2 && courseName.length < 2 && teacher.length < 2) return { error: "ntu_query_required" };
 
-  return { value: { semester, courseNo, courseName, teacher } };
+  return { value: { lang, semester, category, department, dimension, keyword, courseNo, courseName, teacher, level, option, campus, ntustOnly } };
 }
 
 /**
@@ -210,6 +265,7 @@ function parsePrefs(body, privileged) {
 
 module.exports = {
   cleanText,
+  parseLang,
   parseSemester,
   parseCourseNo,
   parseSearch,

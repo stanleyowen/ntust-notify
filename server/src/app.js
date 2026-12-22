@@ -11,9 +11,11 @@ const express = require("express");
 const helmet = require("helmet");
 const cors = require("cors");
 const { rateLimit } = require("express-rate-limit");
-const { parseSearch, parseSemester, parseCourseNo, parsePrefs, normalizePrefs, pollOptionsFor } = require("./validate");
+const { parseLang, parseSearch, parseSemester, parseCourseNo, parsePrefs, normalizePrefs, pollOptionsFor } = require("./validate");
 
 const LIVE_MAX_AGE_MS = 30_000;
+/** Names and notes rarely change, unlike seat counts. */
+const TEXT_MAX_AGE_MS = 60 * 60_000;
 const WATCH_LOOKUP_MAX_AGE_MS = 5 * 60_000;
 const BEARER_RE = /^Bearer ([A-Za-z0-9._-]{20,4096})$/;
 
@@ -91,6 +93,7 @@ function createApp({ config, ntust, store, poller, notifier, verifyIdToken, logg
   const searchLimiter = perUser(60_000, 40);
   const writeLimiter = perUser(60_000, 60);
   const readLimiter = perUser(60_000, 60);
+  const detailsLimiter = perUser(60_000, 40);
   const liveLimiter = perUser(60_000, 12);
   const testLimiter = perUser(10 * 60_000, 5);
 
@@ -191,17 +194,44 @@ function createApp({ config, ntust, store, poller, notifier, verifyIdToken, logg
     }
   });
 
+  api.get("/departments", async (_req, res) => {
+    try {
+      const colleges = await ntust.departments();
+      res.set("Cache-Control", "public, max-age=3600");
+      res.json({ colleges });
+    } catch (err) {
+      logger.warn(`[NTUST] departments failed: ${err.message}`);
+      throw new HttpError(502, "upstream_unavailable", "NTUST course system is not responding.");
+    }
+  });
+
   // ── Authenticated routes ─────────────────────────────────────────────────
   api.post("/courses", requireAuth, searchLimiter, async (req, res) => {
     const parsed = parseSearch(req.body);
     if (parsed.error) throw new HttpError(400, parsed.error);
     try {
-      const { results, fetchedAt } = await ntust.search(parsed.value);
-      res.json({ results, fetchedAt });
+      const { results, fetchedAt, lang } = await ntust.search(parsed.value);
+      res.json({ results, fetchedAt, lang });
     } catch (err) {
       logger.warn(`[NTUST] search failed: ${err.message}`);
       throw new HttpError(502, "upstream_unavailable", "NTUST course system is not responding.");
     }
+  });
+
+  api.get("/courses/:semester/:courseNo", requireAuth, detailsLimiter, async (req, res) => {
+    const semester = parseSemester(req.params.semester);
+    const courseNo = parseCourseNo(req.params.courseNo);
+    if (!semester) throw new HttpError(400, "invalid_semester");
+    if (!courseNo) throw new HttpError(400, "invalid_course_no");
+    let details;
+    try {
+      details = await ntust.details(semester, courseNo, parseLang(req.query.lang));
+    } catch (err) {
+      logger.warn(`[NTUST] details failed: ${err.message}`);
+      throw new HttpError(502, "upstream_unavailable", "NTUST course system is not responding.");
+    }
+    if (!details) throw new HttpError(404, "course_not_found");
+    res.json({ details });
   });
 
   api.post("/session", requireFreshAuth, writeLimiter, async (req, res) => {
@@ -236,13 +266,20 @@ function createApp({ config, ntust, store, poller, notifier, verifyIdToken, logg
 
   api.get("/watchlist/live", requireAuth, liveLimiter, async (req, res) => {
     const list = store.listWatched(req.user.uid).filter((w) => w.Semester);
-    const results = await ntust.getCourses(
-      list.map((w) => ({ semester: /** @type {string} */ (w.Semester), courseNo: w.CourseNo })),
-      { maxAgeMs: LIVE_MAX_AGE_MS, concurrency: config.pollConcurrency },
-    );
+    const wanted = list.map((w) => ({ semester: /** @type {string} */ (w.Semester), courseNo: w.CourseNo }));
+    const concurrency = config.pollConcurrency;
+    const results = await ntust.getCourses(wanted, { maxAgeMs: LIVE_MAX_AGE_MS, concurrency });
+    // Seats always come from the record shared with the poller; English only
+    // adds the text on top. If that lookup fails, the Chinese text stays.
+    const english =
+      parseLang(req.query.lang) === "en" ? await ntust.getCourses(wanted, { maxAgeMs: TEXT_MAX_AGE_MS, concurrency, lang: "en" }) : [];
+    const text = (i) => {
+      const c = english[i]?.course;
+      return c ? { CourseName: c.CourseName, CourseTeacher: c.CourseTeacher, Contents: c.Contents } : {};
+    };
     const courses = results
       .map((r, i) =>
-        r.course ? { ...r.course, fetchedAt: r.fetchedAt, stale: Boolean(r.error) } : { CourseNo: list[i].CourseNo, missing: true },
+        r.course ? { ...r.course, ...text(i), fetchedAt: r.fetchedAt, stale: Boolean(r.error) } : { CourseNo: list[i].CourseNo, missing: true },
       );
     res.json({ courses, fetchedAt: Date.now() });
   });

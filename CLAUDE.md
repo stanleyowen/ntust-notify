@@ -48,9 +48,13 @@ API (server/) ──Admin SDK──► Firestore   (firestore.rules: deny ALL cl
   - a per-course cache, which search results also warm;
   - in-flight de-duplication;
   - projection to `COURSE_FIELDS`.
+- **Search categories** mirror the tabs on NTUST's catalogue. `parseSearch` allow-lists every option; `CATEGORY_PARAMS` / `OPTION_PARAMS` in `ntust.js` map them to upstream parameters, and `client/src/lib/search.js` says which filters each tab shows. One `keyword` covers code, title and instructor: `queryKeyword` resolves it server-side for All and NTU/NTNU; other tabs load whole and filter on the page. Broad queries are refused on purpose (a campus alone returns ~2000 rows in 10 s; unfiltered NTU System takes 20 s+).
+- **Course details** (syllabus, both seat limits) come from NTUST's `coursedetials` endpoint (their spelling) via `GET /api/courses/:semester/:courseNo`, only when a row is opened. Instructor-typed links go through `webUrl` in `ntust.js`; the text is untrusted, so render it as text only.
+- **Course language** follows the UI (`lang: "zh" | "en"`). Chinese is the canonical record for Firestore, the poller and alerts; English is cached under a separate key and only overlaid for display. NTUST matches text in one language only, so `search` retries an empty text search in the other.
 - **NTUST data quirks**, both handled in `ntust.js` and mirrored in `client/src/lib/course.js`:
   - NTUST returns one row per time/room block of the same course. `mergeCourseRows` merges them by `(Semester, CourseNo)`, joining `Node` and `ClassRoomNo`.
-  - `Restrict1 >= 9999` means **no enrollment cap**. Such a course is never "full".
+  - Period codes are `0`–`10` then `A`–`D` (evening, from 18:25). Times are not hourly; use the tables in `course.js` and `notifier.js`.
+  - `Restrict1 >= 9999` means **no enrollment cap**. Such a course is never "full". NTUST has a second, add/drop cap (`Restrict2`): `projectCourse` puts it in `Restrict1` when pre-registration is uncapped, so everything downstream reads one effective limit.
 - **`poller.js`** runs a 1 s tick with per-user intervals (min 30 s, or 1 s for privileged users). It fetches each distinct `(semester, course)` once per cycle at the fastest subscriber's interval, with `POLL_FETCH_CONCURRENCY` lanes. Rules:
   - It alerts only on a FULL→OPEN transition, once per open window.
   - The first cycle after boot seeds state silently.
