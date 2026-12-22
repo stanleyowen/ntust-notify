@@ -52,20 +52,3 @@ export function SeatMeter({ course, size = "sm" }) {
     </div>
   );
 }
-
-/**
- * Compact Open / Full pill.
- *
- * @param {{ course: Record<string, any> }} props
- */
-export function StatusPill({ course }) {
-  const { t } = useTranslation();
-  const e = enrollment(course);
-  if (!e.known && !e.unlimited) return null;
-  return (
-    <span className={`pill ${e.full ? "pill-full" : "pill-open"}`}>
-      <span className="pill-dot" aria-hidden="true" />
-      {e.full ? t("course.full") : t("course.open")}
-    </span>
-  );
-}

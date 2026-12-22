@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useTranslation } from "react-i18next";
 import { api, errorMessage } from "../lib/api";
 import { alertStatus } from "../lib/course";
+import { dataLang } from "../lib/search";
 import { useToast } from "./ToastContext";
 import { useAuth } from "./AuthContext";
 
@@ -19,7 +20,8 @@ const AccountContext = createContext(/** @type {ReturnType<typeof useAccountStat
 const REFETCH_AFTER_MS = 60_000;
 
 function useAccountState() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = dataLang(i18n);
   const toast = useToast();
   const { signOut } = useAuth();
 
@@ -32,6 +34,9 @@ function useAccountState() {
   const [emailAvailable, setEmailAvailable] = useState(true);
   const [pending, setPending] = useState(() => new Set());
   const [live, setLive] = useState(() => ({ map: new Map(), updatedAt: /** @type {number | null} */ (null), loading: false }));
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const lastLiveFetch = useRef({ at: 0, lang });
   const lastLoad = useRef(0);
   const watchlistRef = useRef(watchlist);
   watchlistRef.current = watchlist;
@@ -112,7 +117,10 @@ function useAccountState() {
           method: "PUT",
           body: { semester: course.Semester, notifyEnabled },
         });
-        setWatchlist((list) => list.map((c) => (c.CourseNo === courseNo ? saved : c)));
+        // The server stores Chinese text; keep showing what the user clicked on.
+        const { CourseName = saved.CourseName, CourseTeacher = saved.CourseTeacher } = course;
+        setWatchlist((list) => list.map((c) => (c.CourseNo === courseNo ? { ...saved, CourseName, CourseTeacher } : c)));
+        lastLiveFetch.current.at = 0;
         if (!quiet) toast(t("toast.watched", { name: course.CourseName || courseNo, days }), { tone: "success" });
         return true;
       } catch (err) {
@@ -135,7 +143,7 @@ function useAccountState() {
       setWatchlist((list) => list.filter((c) => c.CourseNo !== courseNo));
       try {
         await api(`/api/watchlist/${encodeURIComponent(courseNo)}`, { method: "DELETE" });
-        toast(t("toast.removed", { name: prev.CourseName || courseNo }), {
+        toast(t("toast.removed", { name: liveRef.current.map.get(courseNo)?.CourseName || prev.CourseName || courseNo }), {
           action: prev.Semester
             ? { label: t("toast.undo"), onClick: () => watch(prev, { notifyEnabled: alertStatus(prev).on, quiet: true }) }
             : undefined,
@@ -199,21 +207,22 @@ function useAccountState() {
     }
   }, [prefs, savePrefs, t, toast]);
 
-  const lastLiveFetch = useRef(0);
   /** @param {{ force?: boolean }} [opts] - force bypasses the 15 s throttle (manual refresh). */
   const refreshLive = useCallback(async ({ force = false } = {}) => {
     if (watchlistRef.current.length === 0) return;
-    if (!force && Date.now() - lastLiveFetch.current < 15_000) return;
-    lastLiveFetch.current = Date.now();
+    const last = lastLiveFetch.current;
+    if (!force && last.lang === lang && Date.now() - last.at < 15_000) return;
+    lastLiveFetch.current = { at: Date.now(), lang };
     setLive((l) => ({ ...l, loading: true }));
     try {
-      const { courses } = await api("/api/watchlist/live");
+      const { courses } = await api(`/api/watchlist/live?lang=${lang}`);
+      if (lastLiveFetch.current.lang !== lang) return; // language changed meanwhile
       setLive({ map: new Map(courses.filter((c) => !c.missing).map((c) => [c.CourseNo, c])), updatedAt: Date.now(), loading: false });
     } catch (err) {
       setLive((l) => ({ ...l, loading: false }));
       toast(errorMessage(err, t), { tone: "error" });
     }
-  }, [t, toast]);
+  }, [t, toast, lang]);
 
   const deleteAccount = useCallback(async () => {
     await api("/api/me", { method: "DELETE" });
@@ -226,7 +235,7 @@ function useAccountState() {
       watchlist.map((c) => {
         const l = live.map.get(c.CourseNo);
         const merged = l
-          ? { ...c, ChooseStudent: l.ChooseStudent, Restrict1: l.Restrict1, ClassRoomNo: l.ClassRoomNo ?? c.ClassRoomNo, live: true, stale: l.stale }
+          ? { ...c, ChooseStudent: l.ChooseStudent, Restrict1: l.Restrict1, ClassRoomNo: l.ClassRoomNo ?? c.ClassRoomNo, CourseName: l.CourseName || c.CourseName, CourseTeacher: l.CourseTeacher || c.CourseTeacher, live: true, stale: l.stale }
           : c;
         return { ...merged, alerts: alertStatus(merged) };
       }),

@@ -1,11 +1,11 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAccount } from "../context/AccountContext";
 import { useToast } from "../context/ToastContext";
 import { enrollment, formatSchedule, NTUST_REGISTER_URL } from "../lib/course";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
-import { SeatMeter, StatusPill } from "./SeatMeter";
+import { SeatMeter } from "./SeatMeter";
 
 const AUTO_REFRESH_MS = 60_000;
 
@@ -13,12 +13,11 @@ const AUTO_REFRESH_MS = 60_000;
  * @param {{
  *   course: Record<string, any>,
  *   pending: boolean,
- *   hasChannel: boolean,
  *   onToggle: (courseNo: string, enabled: boolean) => void,
  *   onRemove: (courseNo: string) => void,
  * }} props
  */
-const WatchCard = memo(function WatchCard({ course, pending, hasChannel, durationDays, onToggle, onRemove }) {
+const WatchCard = memo(function WatchCard({ course, pending, durationDays, onToggle, onRemove }) {
   const { t } = useTranslation();
   const toast = useToast();
   const e = enrollment(course);
@@ -41,9 +40,10 @@ const WatchCard = memo(function WatchCard({ course, pending, hasChannel, duratio
   return (
     <article className={`watch-card ${e.full ? "is-full" : canRegister ? "is-open" : ""}`} aria-labelledby={`${switchId}-name`}>
       <div className="watch-card-top">
-        <StatusPill course={course} />
+        <h3 className="watch-card-name" id={`${switchId}-name`}>
+          {name}
+        </h3>
         <label className="switch-label" htmlFor={switchId}>
-          <span className={on ? "" : "muted"}>{t("watchlist.alerts")}</span>
           <button
             id={switchId}
             type="button"
@@ -59,9 +59,6 @@ const WatchCard = memo(function WatchCard({ course, pending, hasChannel, duratio
         </label>
       </div>
 
-      <h3 className="watch-card-name" id={`${switchId}-name`}>
-        {name}
-      </h3>
       <p className="watch-card-sub">
         <span className="mono">{course.CourseNo}</span>
         {course.CourseTeacher && <span>{course.CourseTeacher}</span>}
@@ -82,15 +79,13 @@ const WatchCard = memo(function WatchCard({ course, pending, hasChannel, duratio
         )}
       </ul>
 
-      {on ? (
-        <p className={`watch-card-timer ${daysLeft <= 7 ? "is-soon" : ""}`}>
+      {on && daysLeft <= 7 ? (
+        <p className="watch-card-timer is-soon">
           <Icon name="bell" size={14} />
           <span>{t("watchlist.alertsEndIn", { count: daysLeft })}</span>
-          {daysLeft <= 7 && (
-            <button type="button" className="link-btn" disabled={pending} onClick={() => onToggle(course.CourseNo, true, { extend: true })}>
-              {t("watchlist.extend", { days: durationDays })}
-            </button>
-          )}
+          <button type="button" className="link-btn" disabled={pending} onClick={() => onToggle(course.CourseNo, true, { extend: true })}>
+            {t("watchlist.extend", { days: durationDays })}
+          </button>
         </p>
       ) : ended ? (
         <p className="watch-card-timer">
@@ -99,12 +94,6 @@ const WatchCard = memo(function WatchCard({ course, pending, hasChannel, duratio
         </p>
       ) : null}
 
-      {on && !hasChannel && (
-        <p className="watch-card-warn">
-          <Icon name="alert" size={14} />
-          {t("watchlist.noChannelShort")}
-        </p>
-      )}
       {course.stale && (
         <p className="watch-card-note">
           <Icon name="info" size={14} />
@@ -192,16 +181,7 @@ export function WatchlistView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count > 0, refreshLive]);
 
-  const stats = useMemo(() => {
-    let open = 0;
-    let alerts = 0;
-    for (const c of courses) {
-      const e = enrollment(c);
-      if (e.unlimited || (e.known && !e.full)) open++;
-      if (c.alerts.on) alerts++;
-    }
-    return { open, alerts };
-  }, [courses]);
+  const anyAlerts = courses.some((c) => c.alerts.on);
 
   if (count === 0) {
     return (
@@ -227,8 +207,7 @@ export function WatchlistView() {
         <div>
           <h1 className="view-title">{t("watchlist.title")}</h1>
           <p className="view-sub">
-            {t("watchlist.summary", { count, open: stats.open, alerts: stats.alerts })}
-            <span className="muted"> · {t("watchlist.limit", { count, max: limits.maxWatched })}</span>
+            {t("watchlist.summary", { count, max: limits.maxWatched })}
           </p>
         </div>
         <div className="view-actions">
@@ -249,7 +228,7 @@ export function WatchlistView() {
         </div>
       </header>
 
-      {!hasChannel && stats.alerts > 0 && <ChannelBanner />}
+      {!hasChannel && anyAlerts && <ChannelBanner />}
 
       <div className="watch-grid">
         {courses.map((c) => (
@@ -257,7 +236,6 @@ export function WatchlistView() {
             key={c.CourseNo}
             course={c}
             pending={pending.has(c.CourseNo)}
-            hasChannel={hasChannel}
             durationDays={limits.alertDurationDays}
             onToggle={setAlerts}
             onRemove={unwatch}

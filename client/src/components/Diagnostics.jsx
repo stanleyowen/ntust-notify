@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAccount } from "../context/AccountContext";
 import { api, errorMessage } from "../lib/api";
 import { formatInterval } from "../lib/course";
 import { Icon } from "./Icon";
@@ -18,6 +19,7 @@ function timeOf(ts, t) {
  */
 export function Diagnostics() {
   const { t } = useTranslation();
+  const { courses, refreshLive } = useAccount();
   const [data, setData] = useState(/** @type {any} */ (null));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(/** @type {string | null} */ (null));
@@ -25,6 +27,7 @@ export function Diagnostics() {
   async function load() {
     setLoading(true);
     setError(null);
+    refreshLive(); // course names in the interface language
     try {
       setData(await api("/api/notify/status"));
     } catch (err) {
@@ -102,7 +105,7 @@ export function Diagnostics() {
                       <span className={`status-dot ${tone}`} aria-hidden="true" />
                       <div>
                         <p className="diag-name">
-                          <span className="mono">{c.courseNo}</span> {c.courseName}
+                          <span className="mono">{c.courseNo}</span> {courses.find((w) => w.CourseNo === c.courseNo)?.CourseName || c.courseName}
                         </p>
                         <p className="diag-meta">
                           {!c.notifyEnabled
