@@ -129,7 +129,7 @@
     "alertsLabel": "Alerts for {{name}}",
     "noChannelShort": "Alerts can't reach you yet — turn on email or Discord.",
     "stale": "Couldn't reach NTUST — showing the last known count.",
-    "registerNow": "Register now",
+    "quickAdd": "Copy code & open",
     "watchingHint": "We'll alert you when a seat opens.",
     "pausedHint": "Alerts paused for this course.",
     "remove": "Remove",
@@ -221,6 +221,8 @@
     "stateOpen": "open"
   },
   "toast": {
+    "codeCopied": "Copied {{code}} — paste it into course selection",
+    "copyFailed": "Couldn't copy. Enter {{code}} in course selection.",
     "watched": "Watching {{name}} — alerts on for {{days}} days",
     "removed": "Removed {{name}}",
     "undo": "Undo",
