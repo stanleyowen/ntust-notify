@@ -24,22 +24,13 @@ function setup() {
   return { notifier, embeds, mails };
 }
 
-test("quick-add alerts carry a copyable code and the selection link", async () => {
+test("seat alerts carry a copyable code and the selection link", async () => {
   const { notifier, embeds, mails } = setup();
-  await notifier.sendDiscord(course, { discordWebhook: HOOK }, { quickAdd: true });
-  await notifier.sendEmail(course, "a@example.com", { quickAdd: true });
+  await notifier.sendDiscord(course, { discordWebhook: HOOK });
+  await notifier.sendEmail(course, "a@example.com");
   assert.equal(embeds[0].url, SELECTION);
   assert.ok(embeds[0].description.startsWith("```\nCS3003301\n```"));
   assert.ok(mails[0].html.includes(`href="${SELECTION}"`));
   assert.ok(mails[0].html.includes("user-select:all"));
   assert.ok(mails[0].text.includes(SELECTION));
-});
-
-test("regular alerts have no quick-add content", async () => {
-  const { notifier, embeds, mails } = setup();
-  await notifier.sendDiscord(course, { discordWebhook: HOOK });
-  await notifier.sendEmail(course, "a@example.com");
-  assert.equal("description" in embeds[0], false);
-  assert.ok(!JSON.stringify([embeds, mails]).includes(SELECTION));
-  assert.ok(!mails[0].html.includes("user-select:all"));
 });

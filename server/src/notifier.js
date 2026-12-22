@@ -9,7 +9,6 @@
  */
 
 const { isValidDiscordWebhook, DISCORD_ID_RE } = require("./validate");
-const { COURSE_SELECTION_URL } = require("./config");
 
 const DAY_MAP = { M: "Mon", T: "Tue", W: "Wed", R: "Thu", F: "Fri", S: "Sat", U: "Sun" };
 const PERIOD_MAP = {
@@ -17,7 +16,8 @@ const PERIOD_MAP = {
   7: "14:10", 8: "15:10", 9: "16:10", 10: "17:10", 11: "18:10", 12: "19:10",
   A: "07:10", n: "12:10", N: "13:10",
 };
-const COURSE_QUERY_URL = "https://querycourse.ntust.edu.tw/";
+/** Where students actually add courses (NTUST SSO login required). */
+const COURSE_SELECTION_URL = "https://courseselection.ntust.edu.tw/";
 
 /**
  * "M1,W3" → "Mon 08:10, Wed 10:10".
@@ -106,10 +106,9 @@ function createNotifier({ smtp, fetchImpl = globalThis.fetch, createTransport, l
   /**
    * @param {Record<string, any>} course
    * @param {{ discordWebhook?: string, discordTagMe?: boolean, discordUserId?: string }} prefs
-   * @param {{ quickAdd?: boolean }} [opts] - quickAdd: copyable code + direct selection link (admins).
    * @returns {Promise<void>}
    */
-  async function sendDiscord(course, prefs, { quickAdd = false } = {}) {
+  async function sendDiscord(course, prefs) {
     const url = prefs.discordWebhook;
     if (!isValidDiscordWebhook(url)) throw new Error("invalid_webhook");
 
@@ -137,11 +136,9 @@ function createNotifier({ smtp, fetchImpl = globalThis.fetch, createTransport, l
         embeds: [
           {
             title: oneLine(`Seat open · ${course.CourseNo} ${course.CourseName ?? ""}`, 250),
-            url: quickAdd ? COURSE_SELECTION_URL : COURSE_QUERY_URL,
+            url: COURSE_SELECTION_URL,
             // Code block: one-tap copy in Discord.
-            ...(quickAdd
-              ? { description: `\`\`\`\n${oneLine(course.CourseNo, 20).replace(/`/g, "")}\n\`\`\`\n[Open course selection](${COURSE_SELECTION_URL})` }
-              : {}),
+            description: `\`\`\`\n${oneLine(course.CourseNo, 20).replace(/`/g, "")}\n\`\`\`\n[Open course selection](${COURSE_SELECTION_URL})`,
             color: 0x16a34a,
             fields: [
               field("Course", course.CourseNo),
@@ -163,14 +160,12 @@ function createNotifier({ smtp, fetchImpl = globalThis.fetch, createTransport, l
   /**
    * @param {Record<string, any>} course
    * @param {string} to - Verified recipient address.
-   * @param {{ quickAdd?: boolean }} [opts]
    * @returns {Promise<void>}
    */
-  async function sendEmail(course, to, { quickAdd = false } = {}) {
+  async function sendEmail(course, to) {
     if (!mailer) throw new Error("email_not_configured");
     if (!to) throw new Error("no_verified_email");
 
-    const link = quickAdd ? COURSE_SELECTION_URL : COURSE_QUERY_URL;
     const s = seatSummary(course);
     const rows = [
       ["Course", course.CourseNo],
@@ -188,9 +183,9 @@ function createNotifier({ smtp, fetchImpl = globalThis.fetch, createTransport, l
 <h1 style="margin:0 0 20px;font-size:20px;line-height:1.35">${escapeHtml(course.CourseNo)} · ${escapeHtml(course.CourseName)}</h1>
 <table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">
 ${rows.map(([k, v]) => `<tr><td style="padding:8px 0;color:#6b7280;width:96px;border-top:1px solid #f0f1f3">${escapeHtml(k)}</td><td style="padding:8px 0;border-top:1px solid #f0f1f3;font-weight:600">${escapeHtml(v)}</td></tr>`).join("\n")}
-</table>${quickAdd ? `
-<p style="margin:24px 0 0;padding:12px;background:#f4f5f7;border-radius:8px;text-align:center;font:700 22px ui-monospace,Menlo,Consolas,monospace;user-select:all">${escapeHtml(course.CourseNo)}</p>` : ""}
-<p style="margin:24px 0 0"><a href="${link}" style="display:inline-block;background:#2f54eb;color:#ffffff;padding:11px 20px;border-radius:8px;text-decoration:none;font-weight:600">Open NTUST course selection</a></p>
+</table>
+<p style="margin:24px 0 0;padding:12px;background:#f4f5f7;border-radius:8px;text-align:center;font:700 22px ui-monospace,Menlo,Consolas,monospace;user-select:all">${escapeHtml(course.CourseNo)}</p>
+<p style="margin:24px 0 0"><a href="${COURSE_SELECTION_URL}" style="display:inline-block;background:#2f54eb;color:#ffffff;padding:11px 20px;border-radius:8px;text-decoration:none;font-weight:600">Open NTUST course selection</a></p>
 <p style="margin:24px 0 0;color:#9ca3af;font-size:12px">Semester ${escapeHtml(course.Semester)} · You're receiving this because you turned on alerts for this course in NTUST Notify.</p>
 </div></body></html>`;
 
@@ -199,7 +194,7 @@ ${rows.map(([k, v]) => `<tr><td style="padding:8px 0;color:#6b7280;width:96px;bo
       "",
       ...rows.map(([k, v]) => `${k}: ${v}`),
       "",
-      `Register: ${link}`,
+      `Register: ${COURSE_SELECTION_URL}`,
     ].join("\n");
 
     await mailer.sendMail({

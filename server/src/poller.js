@@ -91,13 +91,12 @@ function createPoller({ store, ntust, notifier, concurrency, now = Date.now, log
    */
   async function deliver(uid, course, prefs) {
     const jobs = [];
-    const opts = { quickAdd: store.isAdmin(uid) };
-    if (prefs.discord) jobs.push(notifier.sendDiscord(course, prefs, opts));
+    if (prefs.discord) jobs.push(notifier.sendDiscord(course, prefs));
     if (prefs.email) {
       jobs.push(
         store.alertEmail(uid).then((to) => {
           if (!to) throw new Error("no_verified_email");
-          return notifier.sendEmail(course, to, opts);
+          return notifier.sendEmail(course, to);
         }),
       );
     }

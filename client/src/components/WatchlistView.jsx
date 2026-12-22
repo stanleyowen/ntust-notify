@@ -14,12 +14,11 @@ const AUTO_REFRESH_MS = 60_000;
  *   course: Record<string, any>,
  *   pending: boolean,
  *   hasChannel: boolean,
- *   quickAddUrl: string | null,
  *   onToggle: (courseNo: string, enabled: boolean) => void,
  *   onRemove: (courseNo: string) => void,
  * }} props
  */
-const WatchCard = memo(function WatchCard({ course, pending, hasChannel, durationDays, quickAddUrl, onToggle, onRemove }) {
+const WatchCard = memo(function WatchCard({ course, pending, hasChannel, durationDays, onToggle, onRemove }) {
   const { t } = useTranslation();
   const toast = useToast();
   const e = enrollment(course);
@@ -36,7 +35,7 @@ const WatchCard = memo(function WatchCard({ course, pending, hasChannel, duratio
     } catch {
       toast(t("toast.copyFailed", { code: course.CourseNo }), { tone: "error" });
     }
-    window.open(quickAddUrl, "_blank", "noopener,noreferrer");
+    window.open(NTUST_REGISTER_URL, "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -114,16 +113,11 @@ const WatchCard = memo(function WatchCard({ course, pending, hasChannel, duratio
       )}
 
       <div className="watch-card-foot">
-        {canRegister && quickAddUrl ? (
+        {canRegister ? (
           <button type="button" className="btn btn-success btn-sm" onClick={quickAdd}>
             <Icon name="zap" size={14} />
             {t("watchlist.quickAdd")}
           </button>
-        ) : canRegister ? (
-          <a className="btn btn-success btn-sm" href={NTUST_REGISTER_URL} target="_blank" rel="noopener noreferrer">
-            {t("watchlist.registerNow")}
-            <Icon name="external" size={14} />
-          </a>
         ) : (
           <span className="watch-card-hint">{on ? t("watchlist.watchingHint") : ended ? "" : t("watchlist.pausedHint")}</span>
         )}
@@ -184,7 +178,7 @@ function ChannelBanner() {
 
 export function WatchlistView() {
   const { t } = useTranslation();
-  const { courses, pending, hasChannel, setAlerts, unwatch, refreshLive, live, limits, quickAdd } = useAccount();
+  const { courses, pending, hasChannel, setAlerts, unwatch, refreshLive, live, limits } = useAccount();
   const count = courses.length;
 
   // Fetch live seats on open, then every minute while the tab is visible.
@@ -265,7 +259,6 @@ export function WatchlistView() {
             pending={pending.has(c.CourseNo)}
             hasChannel={hasChannel}
             durationDays={limits.alertDurationDays}
-            quickAddUrl={quickAdd?.url ?? null}
             onToggle={setAlerts}
             onRemove={unwatch}
           />

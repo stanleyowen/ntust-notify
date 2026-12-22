@@ -129,7 +129,6 @@
     "alertsLabel": "Alerts for {{name}}",
     "noChannelShort": "Alerts can't reach you yet — turn on email or Discord.",
     "stale": "Couldn't reach NTUST — showing the last known count.",
-    "registerNow": "Register now",
     "quickAdd": "Copy code & open",
     "watchingHint": "We'll alert you when a seat opens.",
     "pausedHint": "Alerts paused for this course.",

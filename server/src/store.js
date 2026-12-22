@@ -101,12 +101,11 @@ function normalizeUser(d) {
  *   auth: import("firebase-admin/auth").Auth,
  *   FieldValue: typeof import("firebase-admin/firestore").FieldValue,
  *   privilegedEmails: Set<string>,
- *   adminEmails?: Set<string>,
  *   now?: () => number,
  *   logger?: Pick<Console, "log" | "warn" | "error">,
  * }} deps
  */
-function createFirestoreStore({ db, auth, FieldValue, privilegedEmails, adminEmails = new Set(), now = Date.now, logger = console }) {
+function createFirestoreStore({ db, auth, FieldValue, privilegedEmails, now = Date.now, logger = console }) {
   const events = new EventEmitter();
   /** @type {Map<string, UserRecord>} */
   const users = new Map();
@@ -294,16 +293,6 @@ function createFirestoreStore({ db, auth, FieldValue, privilegedEmails, adminEma
   }
 
   /**
-   * Whether the user may use admin-only features (ADMIN_EMAILS).
-   *
-   * @param {string} uid
-   */
-  function isAdmin(uid) {
-    const id = identities.get(uid);
-    return Boolean(id && id.emailVerified && adminEmails.has(id.email));
-  }
-
-  /**
    * Iterates every user with their (live) watched map. Used by the poller.
    *
    * @param {(uid: string, user: UserRecord, courses: Map<string, WatchedCourse>) => void} cb
@@ -482,7 +471,6 @@ function createFirestoreStore({ db, auth, FieldValue, privilegedEmails, adminEma
     identity,
     alertEmail,
     isPrivileged,
-    isAdmin,
     forEachUser,
     upsertSession,
     savePrefs,

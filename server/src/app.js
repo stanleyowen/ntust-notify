@@ -12,7 +12,6 @@ const helmet = require("helmet");
 const cors = require("cors");
 const { rateLimit } = require("express-rate-limit");
 const { parseSearch, parseSemester, parseCourseNo, parsePrefs, normalizePrefs, pollOptionsFor } = require("./validate");
-const { COURSE_SELECTION_URL } = require("./config");
 
 const LIVE_MAX_AGE_MS = 30_000;
 const WATCH_LOOKUP_MAX_AGE_MS = 5 * 60_000;
@@ -169,8 +168,6 @@ function createApp({ config, ntust, store, poller, notifier, verifyIdToken, logg
         pollOptions: pollOptionsFor(privileged),
         privileged,
       },
-      // Admin-only: null for everyone else, so the client has nothing to show.
-      quickAdd: store.isAdmin(uid) ? { url: COURSE_SELECTION_URL } : null,
       emailAvailable: notifier.emailEnabled,
     };
   }
@@ -294,7 +291,6 @@ function createApp({ config, ntust, store, poller, notifier, verifyIdToken, logg
     const { uid } = req.user;
     const prefs = store.getUser(uid)?.prefs;
     if (!prefs) throw new HttpError(409, "no_prefs", "Save your alert settings first.");
-    const opts = { quickAdd: store.isAdmin(uid) };
     const sample = {
       CourseNo: "TEST0000",
       CourseName: "Test alert — your setup works",
@@ -322,11 +318,11 @@ function createApp({ config, ntust, store, poller, notifier, verifyIdToken, logg
     };
 
     const [discord, email] = await Promise.all([
-      attempt(prefs.discord, () => notifier.sendDiscord(sample, prefs, opts)),
+      attempt(prefs.discord, () => notifier.sendDiscord(sample, prefs)),
       attempt(prefs.email, async () => {
         const to = await store.alertEmail(uid);
         if (!to) throw new Error("no_verified_email");
-        await notifier.sendEmail(sample, to, opts);
+        await notifier.sendEmail(sample, to);
       }),
     ]);
     res.json({ results: { discord, email } });

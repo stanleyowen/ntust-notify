@@ -9,9 +9,9 @@ const HOOK = "https://discord.com/api/webhooks/123456789012345678/abcdefghijklmn
 
 const DAY = 24 * 60 * 60 * 1000;
 
-async function setup({ adminEmails } = {}) {
+async function setup() {
   let t = 1_000_000;
-  const store = createMemoryStore({ adminEmails, now: () => t });
+  const store = createMemoryStore({ now: () => t });
   const ntust = createFakeNtust();
   const notifier = createFakeNotifier();
   const poller = createPoller({ store, ntust, notifier, concurrency: 4, now: () => t, logger: silentLogger });
@@ -116,17 +116,3 @@ test("legacy trackers without an expiry are switched off", async () => {
   assert.ok(w.alertsExpireAt, "expiry date recorded so the UI can say when it ended");
   assert.equal(store.getWatched("u1", "CS3003301").notifyEnabled, true, "active tracker untouched");
 });
-
-for (const [who, adminEmails, expected] of [
-  ["admins", new Set(["alice@example.com"]), true],
-  ["regular users", new Set(), false],
-]) {
-  test(`seat alerts to ${who}: quickAdd=${expected}`, async () => {
-    const { ntust, notifier, poller, advance } = await setup({ adminEmails });
-    await poller.cycle();
-    ntust.set("1151", { CourseNo: "CS3003301", CourseName: "DM", Restrict1: "80", ChooseStudent: 79 });
-    advance(30_000);
-    await poller.cycle();
-    assert.deepEqual(notifier.sent.map((s) => s.quickAdd), [expected, expected]);
-  });
-}

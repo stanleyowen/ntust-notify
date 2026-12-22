@@ -60,7 +60,6 @@ const store = firebase
       auth: firebase.auth,
       FieldValue: firebase.FieldValue,
       privilegedEmails: config.privilegedEmails,
-      adminEmails: config.adminEmails,
     })
   : null;
 const poller = store

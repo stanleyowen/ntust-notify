@@ -29,8 +29,6 @@ function useAccountState() {
   const [prefs, setPrefs] = useState(/** @type {Prefs | null} */ (null));
   const [watchlist, setWatchlist] = useState(/** @type {WatchedCourse[]} */ ([]));
   const [limits, setLimits] = useState({ maxWatched: 30, alertDurationDays: 30, pollOptions: [30_000, 60_000, 180_000, 300_000, 600_000], privileged: false });
-  // Admin-only; the server sends null to everyone else.
-  const [quickAdd, setQuickAdd] = useState(/** @type {{ url: string } | null} */ (null));
   const [emailAvailable, setEmailAvailable] = useState(true);
   const [pending, setPending] = useState(() => new Set());
   const [live, setLive] = useState(() => ({ map: new Map(), updatedAt: /** @type {number | null} */ (null), loading: false }));
@@ -46,7 +44,6 @@ function useAccountState() {
     setPrefs(data.prefs);
     setWatchlist(data.watchlist);
     setLimits(data.limits);
-    setQuickAdd(data.quickAdd ?? null);
     setEmailAvailable(data.emailAvailable !== false);
     setStatus("ready");
     setLoadError(null);
@@ -246,7 +243,6 @@ function useAccountState() {
     profile,
     prefs,
     limits,
-    quickAdd,
     emailAvailable,
     hasChannel,
     courses,

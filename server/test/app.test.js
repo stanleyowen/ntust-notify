@@ -17,8 +17,8 @@ const TOKENS = {
 
 /** Boots an app on an ephemeral port and returns a tiny fetch helper. */
 async function boot({ env = {} } = {}) {
-  const config = loadConfig({ ALLOWED_ORIGINS: ORIGIN, AUTH_EMAILS: "boss@example.com", ADMIN_EMAILS: "Boss@example.com", MAX_WATCHED_PER_USER: "2", TRUST_PROXY: "0", ...env });
-  const store = createMemoryStore({ privilegedEmails: config.privilegedEmails, adminEmails: config.adminEmails });
+  const config = loadConfig({ ALLOWED_ORIGINS: ORIGIN, AUTH_EMAILS: "boss@example.com", MAX_WATCHED_PER_USER: "2", TRUST_PROXY: "0", ...env });
+  const store = createMemoryStore({ privilegedEmails: config.privilegedEmails });
   const ntust = createFakeNtust();
   const notifier = createFakeNotifier();
   ntust.set("1151", { CourseNo: "CS3003301", CourseName: "離散數學", CourseTeacher: "項", Restrict1: "80", ChooseStudent: 80, Node: "W9" });
@@ -294,25 +294,4 @@ test("alerts get a 30-day expiry; re-enabling renews it", async (t) => {
   const on = await call("/api/watchlist/CS3003301", { method: "PATCH", token: ALICE, body: { notifyEnabled: true } });
   assert.ok(on.json.course.alertsExpireAt >= r.json.course.alertsExpireAt);
   assert.equal((await call("/api/me", { token: ALICE })).json.limits.alertDurationDays, 30);
-});
-
-test("quick add is exposed to ADMIN_EMAILS only", async (t) => {
-  const { call, notifier, close } = await boot();
-  t.after(close);
-  assert.equal((await call("/api/session", { method: "POST", token: ALICE })).json.quickAdd, null);
-  const boss = await call("/api/session", { method: "POST", token: BOSS });
-  assert.equal(boss.json.quickAdd.url, "https://courseselection.ntust.edu.tw/");
-  for (const token of [ALICE, BOSS]) {
-    await call("/api/me/prefs", { method: "PUT", token, body: { email: true, pollInterval: 60000 } });
-    await call("/api/notify/test", { method: "POST", token });
-  }
-  assert.deepEqual(notifier.sent.map((s) => s.quickAdd), [false, true]);
-});
-
-test("fast polling alone doesn't grant quick add; no ADMIN_EMAILS means nobody", async (t) => {
-  const { call, close } = await boot({ env: { ADMIN_EMAILS: "" } });
-  t.after(close);
-  const boss = await call("/api/session", { method: "POST", token: BOSS });
-  assert.equal(boss.json.limits.privileged, true);
-  assert.equal(boss.json.quickAdd, null);
 });
