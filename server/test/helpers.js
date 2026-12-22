@@ -118,19 +118,26 @@ function createFakeNtust() {
     async search(q) {
       calls.push(["search", q]);
       const results = [...courses.values()].filter((c) => c.Semester === q.semester && c.CourseNo.includes(q.courseNo));
-      return { results, fetchedAt: Date.now() };
+      return { results, fetchedAt: Date.now(), lang: q.lang };
     },
-    async getCourse(semester, courseNo) {
+    async getCourse(semester, courseNo, { lang = "zh" } = {}) {
       calls.push(["getCourse", semester, courseNo]);
       if (failing) return { course: null, fetchedAt: null, error: "boom" };
       const course = courses.get(`${semester}::${courseNo}`) ?? null;
-      return { course: course ? { ...course } : null, fetchedAt: Date.now(), error: null };
+      return { course: course ? { ...course, ...(lang === "en" ? course.en : {}) } : null, fetchedAt: Date.now(), error: null };
     },
-    async getCourses(list) {
-      return Promise.all(list.map((c) => client.getCourse(c.semester, c.courseNo)));
+    async getCourses(list, opts) {
+      return Promise.all(list.map((c) => client.getCourse(c.semester, c.courseNo, opts)));
     },
     async semesters() {
       return [{ Semester: "1151", EngSemester: "2026 Fall", CurrentSemester: true }];
+    },
+    async details(semester, courseNo, lang) {
+      calls.push(["details", semester, courseNo, lang]);
+      return courses.has(`${semester}::${courseNo}`) ? { objectives: lang } : null;
+    },
+    async departments() {
+      return [{ zh: "電資學院", en: "EECS", departments: [{ code: "CS", zh: "資訊工程系", en: "CSIE" }] }];
     },
     cacheInfo: () => ({ cached: null, stats: null }),
     sweep: () => 0,

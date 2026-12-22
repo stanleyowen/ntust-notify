@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createNotifier } = require("../src/notifier");
+const { createNotifier, formatNode } = require("../src/notifier");
 const { silentLogger } = require("./helpers");
 
 const HOOK = "https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz_ABC-123";
@@ -33,4 +33,9 @@ test("seat alerts carry a copyable code and the selection link", async () => {
   assert.ok(mails[0].html.includes(`href="${SELECTION}"`));
   assert.ok(mails[0].html.includes("user-select:all"));
   assert.ok(mails[0].text.includes(SELECTION));
+});
+
+test("schedule uses NTUST's official period times, including evening classes", () => {
+  assert.equal(formatNode("M1,W3,F8"), "Mon 08:10, Wed 10:20, Fri 15:30");
+  assert.equal(formatNode("TA,TB,TC,TD"), "Tue 18:25, Tue 19:20, Tue 20:15, Tue 21:10");
 });

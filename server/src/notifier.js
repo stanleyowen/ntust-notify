@@ -11,16 +11,16 @@
 const { isValidDiscordWebhook, DISCORD_ID_RE } = require("./validate");
 
 const DAY_MAP = { M: "Mon", T: "Tue", W: "Wed", R: "Thu", F: "Fri", S: "Sat", U: "Sun" };
+/** Official NTUST period start times (0–10, then A–D in the evening). */
 const PERIOD_MAP = {
-  1: "08:10", 2: "09:10", 3: "10:10", 4: "11:10", 5: "12:10", 6: "13:10",
-  7: "14:10", 8: "15:10", 9: "16:10", 10: "17:10", 11: "18:10", 12: "19:10",
-  A: "07:10", n: "12:10", N: "13:10",
+  0: "07:10", 1: "08:10", 2: "09:10", 3: "10:20", 4: "11:20", 5: "12:20", 6: "13:20",
+  7: "14:20", 8: "15:30", 9: "16:30", 10: "17:30", A: "18:25", B: "19:20", C: "20:15", D: "21:10",
 };
 /** Where students actually add courses (NTUST SSO login required). */
 const COURSE_SELECTION_URL = "https://courseselection.ntust.edu.tw/";
 
 /**
- * "M1,W3" → "Mon 08:10, Wed 10:10".
+ * "M1,W3" → "Mon 08:10, Wed 10:20".
  *
  * @param {unknown} node
  * @returns {string}
