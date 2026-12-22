@@ -42,6 +42,7 @@ API (server/) ──Admin SDK──► Firestore   (firestore.rules: deny ALL cl
 - **`server/index.js`** only wires dependencies together. Everything in `server/src/` is a factory taking injected deps (`createApp`, `createFirestoreStore`, `createPoller`, `createNtustClient`, `createNotifier`). That is what makes the HTTP surface testable with fakes. Keep new code in that style.
 - **`store.js`** mirrors `users/{uid}` and `users/{uid}/watchedCourses/{CourseNo}` in memory through snapshot listeners. Reads are served from memory; writes go to Firestore and update memory immediately. `whenReady()` resolves after the initial load; `requireAuth` awaits it. `test/helpers.js#createMemoryStore` must keep the same interface as the real store.
 - **Identity never comes from document fields.** The alert email and the `AUTH_EMAILS` fast-poll privilege are resolved from the verified Firebase Auth record or token (`store.identity` / `alertEmail` / `isPrivileged`). `users/{uid}.email` is informational only.
+- **Admin-only features** are gated by `ADMIN_EMAILS` through `store.isAdmin` (separate from `AUTH_EMAILS`; empty = nobody). Currently that is **quick add**: alerts and the watchlist offer the course code to copy plus a link to the course selection system. The API returns `quickAdd: null` to everyone else. It never submits an enrollment or handles NTUST credentials.
 - **Watched-course metadata is fetched from NTUST server-side.** `PUT /api/watchlist/:courseNo` takes only `{ semester, notifyEnabled }`.
 - **`validate.js`** is the single place for input validation. It covers request bodies and also re-normalizes everything read back from Firestore. Discord webhooks are strictly validated, because the server POSTs to them (SSRF guard).
 - **`ntust.js`** is one shared client for search, the watchlist "live" route and the poller. It provides:
@@ -51,7 +52,7 @@ API (server/) ──Admin SDK──► Firestore   (firestore.rules: deny ALL cl
 - **NTUST data quirks**, both handled in `ntust.js` and mirrored in `client/src/lib/course.js`:
   - NTUST returns one row per time/room block of the same course. `mergeCourseRows` merges them by `(Semester, CourseNo)`, joining `Node` and `ClassRoomNo`.
   - `Restrict1 >= 9999` means **no enrollment cap**. Such a course is never "full".
-- **`poller.js`** runs a 1 s tick with per-user intervals (min 30 s, or 1 s for privileged users). It fetches each distinct `(semester, course)` once per cycle at the fastest subscriber's interval, with `POLL_FETCH_CONCURRENCY` lanes. Rules:
+- **`poller.js`** runs a 1 s tick with per-user intervals (min 30 s, or 10 s for privileged users), plus up to 50% random extra delay (`POLL_JITTER`). NTUST asked for a low, non-static request rate, so don't lower these floors. It fetches each distinct `(semester, course)` once per cycle at the fastest subscriber's interval, with `POLL_FETCH_CONCURRENCY` lanes. Rules:
   - It alerts only on a FULL→OPEN transition, once per open window.
   - The first cycle after boot seeds state silently.
   - Stale data from a failed fetch never changes state.

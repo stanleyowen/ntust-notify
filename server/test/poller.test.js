@@ -9,12 +9,12 @@ const HOOK = "https://discord.com/api/webhooks/123456789012345678/abcdefghijklmn
 
 const DAY = 24 * 60 * 60 * 1000;
 
-async function setup() {
+async function setup({ adminEmails, random = () => 0 } = {}) {
   let t = 1_000_000;
-  const store = createMemoryStore({ now: () => t });
+  const store = createMemoryStore({ adminEmails, now: () => t });
   const ntust = createFakeNtust();
   const notifier = createFakeNotifier();
-  const poller = createPoller({ store, ntust, notifier, concurrency: 4, now: () => t, logger: silentLogger });
+  const poller = createPoller({ store, ntust, notifier, concurrency: 4, now: () => t, random, logger: silentLogger });
   await store.upsertSession({ uid: "u1", email: "alice@example.com", emailVerified: true, name: "", picture: "" });
   await store.savePrefs("u1", { email: true, discord: true, discordWebhook: HOOK, pollInterval: 30_000 });
   ntust.set("1151", { CourseNo: "CS3003301", CourseName: "DM", Restrict1: "80", ChooseStudent: 80 });
@@ -115,4 +115,30 @@ test("legacy trackers without an expiry are switched off", async () => {
   assert.equal(w.notifyEnabled, false);
   assert.ok(w.alertsExpireAt, "expiry date recorded so the UI can say when it ended");
   assert.equal(store.getWatched("u1", "CS3003301").notifyEnabled, true, "active tracker untouched");
+});
+
+for (const [who, adminEmails, expected] of [
+  ["admins", new Set(["alice@example.com"]), true],
+  ["regular users", new Set(), false],
+]) {
+  test(`seat alerts to ${who}: quickAdd=${expected}`, async () => {
+    const { ntust, notifier, poller, advance } = await setup({ adminEmails });
+    await poller.cycle();
+    ntust.set("1151", { CourseNo: "CS3003301", CourseName: "DM", Restrict1: "80", ChooseStudent: 79 });
+    advance(30_000);
+    await poller.cycle();
+    assert.deepEqual(notifier.sent.map((s) => s.quickAdd), [expected, expected]);
+  });
+}
+
+test("random jitter only ever delays the next check", async () => {
+  const { ntust, poller, advance } = await setup({ random: () => 0.5 }); // 30 s × 1.25
+  await poller.cycle();
+  const before = ntust.calls.length;
+  advance(37_000);
+  await poller.cycle();
+  assert.equal(ntust.calls.length, before);
+  advance(1_000);
+  await poller.cycle();
+  assert.equal(ntust.calls.length, before + 1);
 });

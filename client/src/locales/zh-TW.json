@@ -130,6 +130,7 @@
     "noChannelShort": "尚未設定通知管道 —— 請開啟 Email 或 Discord。",
     "stale": "無法連線至選課系統，顯示的是上次的名額。",
     "registerNow": "前往選課",
+    "quickAdd": "複製課碼並前往選課",
     "watchingHint": "有空位時會立刻通知你。",
     "pausedHint": "這門課的通知已暫停。",
     "remove": "移除",
@@ -221,6 +222,8 @@
     "stateOpen": "有名額"
   },
   "toast": {
+    "codeCopied": "已複製 {{code}}，請貼到選課系統",
+    "copyFailed": "無法複製，請在選課系統輸入 {{code}}",
     "watched": "已關注 {{name}}，通知開啟 {{days}} 天",
     "removed": "已移除 {{name}}",
     "undo": "復原",

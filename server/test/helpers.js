@@ -7,9 +7,9 @@ const { normalizeWatched, alertsActive } = require("../src/store");
 /**
  * In-memory stand-in for createFirestoreStore with the same interface.
  *
- * @param {{ privilegedEmails?: Set<string> }} [opts]
+ * @param {{ privilegedEmails?: Set<string>, adminEmails?: Set<string> }} [opts]
  */
-function createMemoryStore({ privilegedEmails = new Set(), now = Date.now } = {}) {
+function createMemoryStore({ privilegedEmails = new Set(), adminEmails = new Set(), now = Date.now } = {}) {
   const events = new EventEmitter();
   const users = new Map();
   const watched = new Map();
@@ -33,6 +33,10 @@ function createMemoryStore({ privilegedEmails = new Set(), now = Date.now } = {}
     isPrivileged: (uid) => {
       const id = identities.get(uid);
       return Boolean(id && id.emailVerified && privilegedEmails.has(id.email));
+    },
+    isAdmin: (uid) => {
+      const id = identities.get(uid);
+      return Boolean(id && id.emailVerified && adminEmails.has(id.email));
     },
     forEachUser: (cb) => {
       for (const [uid, u] of users) cb(uid, u, watched.get(uid) ?? new Map());
@@ -147,12 +151,12 @@ function createFakeNotifier() {
     failDiscord(v) {
       failDiscord = v;
     },
-    async sendDiscord(course, prefs) {
+    async sendDiscord(course, prefs, { quickAdd = false } = {}) {
       if (failDiscord) throw new Error("discord_404");
-      sent.push({ channel: "discord", courseNo: course.CourseNo, to: prefs.discordWebhook });
+      sent.push({ channel: "discord", courseNo: course.CourseNo, to: prefs.discordWebhook, quickAdd });
     },
-    async sendEmail(course, to) {
-      sent.push({ channel: "email", courseNo: course.CourseNo, to });
+    async sendEmail(course, to, { quickAdd = false } = {}) {
+      sent.push({ channel: "email", courseNo: course.CourseNo, to, quickAdd });
     },
   };
 }

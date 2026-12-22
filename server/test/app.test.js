@@ -17,8 +17,8 @@ const TOKENS = {
 
 /** Boots an app on an ephemeral port and returns a tiny fetch helper. */
 async function boot({ env = {} } = {}) {
-  const config = loadConfig({ ALLOWED_ORIGINS: ORIGIN, AUTH_EMAILS: "boss@example.com", MAX_WATCHED_PER_USER: "2", TRUST_PROXY: "0", ...env });
-  const store = createMemoryStore({ privilegedEmails: config.privilegedEmails });
+  const config = loadConfig({ ALLOWED_ORIGINS: ORIGIN, AUTH_EMAILS: "boss@example.com", ADMIN_EMAILS: "Boss@example.com", MAX_WATCHED_PER_USER: "2", TRUST_PROXY: "0", ...env });
+  const store = createMemoryStore({ privilegedEmails: config.privilegedEmails, adminEmails: config.adminEmails });
   const ntust = createFakeNtust();
   const notifier = createFakeNotifier();
   ntust.set("1151", { CourseNo: "CS3003301", CourseName: "離散數學", CourseTeacher: "項", Restrict1: "80", ChooseStudent: 80, Node: "W9" });
@@ -137,10 +137,10 @@ test("session + me bootstrap payload", async (t) => {
   assert.equal(s.json.user.email, "alice@example.com");
   assert.deepEqual(s.json.watchlist, []);
   assert.equal(s.json.limits.privileged, false);
-  assert.ok(!s.json.limits.pollOptions.includes(1000));
+  assert.ok(!s.json.limits.pollOptions.includes(10_000));
   const boss = await call("/api/session", { method: "POST", token: BOSS });
   assert.equal(boss.json.limits.privileged, true);
-  assert.ok(boss.json.limits.pollOptions.includes(1000));
+  assert.ok(boss.json.limits.pollOptions.includes(10_000));
 });
 
 test("watch uses server-side NTUST metadata, ignores client-supplied fields", async (t) => {
@@ -200,7 +200,7 @@ test("prefs: validation and privileged intervals", async (t) => {
   t.after(close);
   await call("/api/session", { method: "POST", token: ALICE });
   await call("/api/session", { method: "POST", token: BOSS });
-  const fast = await call("/api/me/prefs", { method: "PUT", token: ALICE, body: { email: true, pollInterval: 1000 } });
+  const fast = await call("/api/me/prefs", { method: "PUT", token: ALICE, body: { email: true, pollInterval: 10_000 } });
   assert.equal(fast.json.code, "invalid_interval");
   const ssrf = await call("/api/me/prefs", {
     method: "PUT",
@@ -210,7 +210,7 @@ test("prefs: validation and privileged intervals", async (t) => {
   assert.equal(ssrf.json.code, "invalid_webhook");
   const ok = await call("/api/me/prefs", { method: "PUT", token: ALICE, body: { email: true, discord: true, discordWebhook: HOOK, pollInterval: 60000 } });
   assert.equal(ok.status, 200);
-  assert.equal((await call("/api/me/prefs", { method: "PUT", token: BOSS, body: { email: true, pollInterval: 1000 } })).status, 200);
+  assert.equal((await call("/api/me/prefs", { method: "PUT", token: BOSS, body: { email: true, pollInterval: 10_000 } })).status, 200);
 });
 
 test("test notification reports real per-channel outcomes and is rate limited", async (t) => {
@@ -294,4 +294,25 @@ test("alerts get a 30-day expiry; re-enabling renews it", async (t) => {
   const on = await call("/api/watchlist/CS3003301", { method: "PATCH", token: ALICE, body: { notifyEnabled: true } });
   assert.ok(on.json.course.alertsExpireAt >= r.json.course.alertsExpireAt);
   assert.equal((await call("/api/me", { token: ALICE })).json.limits.alertDurationDays, 30);
+});
+
+test("quick add is exposed to ADMIN_EMAILS only", async (t) => {
+  const { call, notifier, close } = await boot();
+  t.after(close);
+  assert.equal((await call("/api/session", { method: "POST", token: ALICE })).json.quickAdd, null);
+  const boss = await call("/api/session", { method: "POST", token: BOSS });
+  assert.equal(boss.json.quickAdd.url, "https://courseselection.ntust.edu.tw/");
+  for (const token of [ALICE, BOSS]) {
+    await call("/api/me/prefs", { method: "PUT", token, body: { email: true, pollInterval: 60000 } });
+    await call("/api/notify/test", { method: "POST", token });
+  }
+  assert.deepEqual(notifier.sent.map((s) => s.quickAdd), [false, true]);
+});
+
+test("fast polling alone doesn't grant quick add; no ADMIN_EMAILS means nobody", async (t) => {
+  const { call, close } = await boot({ env: { ADMIN_EMAILS: "" } });
+  t.after(close);
+  const boss = await call("/api/session", { method: "POST", token: BOSS });
+  assert.equal(boss.json.limits.privileged, true);
+  assert.equal(boss.json.quickAdd, null);
 });

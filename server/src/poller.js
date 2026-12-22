@@ -7,12 +7,13 @@
  * - Reads only the in-memory store mirror (no Firestore reads per cycle).
  * - Fetches each distinct (semester, course) once per cycle, at the fastest
  *   interval any subscriber is entitled to, with bounded concurrency.
+ * - Adds random extra delay to each interval to spread load on NTUST.
  * - Never changes alert state based on stale data from a failed fetch.
  * - The first cycle after startup seeds state silently so a restart doesn't
  *   re-alert for courses that were already open.
  */
 
-const { NORMAL_MIN_INTERVAL_MS, PRIVILEGED_MIN_INTERVAL_MS } = require("./config");
+const { NORMAL_MIN_INTERVAL_MS, PRIVILEGED_MIN_INTERVAL_MS, POLL_JITTER } = require("./config");
 const { sanitizeInterval } = require("./validate");
 const { isFull, runPool } = require("./ntust");
 const { alertsActive } = require("./store");
@@ -27,14 +28,17 @@ const EXPIRY_SWEEP_MS = 10 * 60 * 1000;
  *   notifier: ReturnType<typeof import("./notifier").createNotifier>,
  *   concurrency: number,
  *   now?: () => number,
+ *   random?: () => number,
  *   logger?: Pick<Console, "log" | "warn" | "error">,
  * }} deps
  */
-function createPoller({ store, ntust, notifier, concurrency, now = Date.now, logger = console }) {
+function createPoller({ store, ntust, notifier, concurrency, now = Date.now, random = Math.random, logger = console }) {
   /** @type {Map<string, { wasFull: boolean, notifiedOpen: boolean }>} key: uid::courseNo */
   const state = new Map();
   /** @type {Map<string, number>} */
   const lastPolled = new Map();
+  /** @type {Map<string, number>} uid → interval multiplier for the next check, in [1, 1 + POLL_JITTER) */
+  const jitter = new Map();
   let seeded = false;
   let running = false;
   let stopped = false;
@@ -53,7 +57,10 @@ function createPoller({ store, ntust, notifier, concurrency, now = Date.now, log
   }
 
   store.events.on("unwatched", (uid, courseNo) => state.delete(`${uid}::${courseNo}`));
-  store.events.on("userRemoved", (uid) => lastPolled.delete(uid));
+  store.events.on("userRemoved", (uid) => {
+    lastPolled.delete(uid);
+    jitter.delete(uid);
+  });
 
   /**
    * The interval at which a user's courses are checked.
@@ -91,12 +98,13 @@ function createPoller({ store, ntust, notifier, concurrency, now = Date.now, log
    */
   async function deliver(uid, course, prefs) {
     const jobs = [];
-    if (prefs.discord) jobs.push(notifier.sendDiscord(course, prefs));
+    const opts = { quickAdd: store.isAdmin(uid) };
+    if (prefs.discord) jobs.push(notifier.sendDiscord(course, prefs, opts));
     if (prefs.email) {
       jobs.push(
         store.alertEmail(uid).then((to) => {
           if (!to) throw new Error("no_verified_email");
-          return notifier.sendEmail(course, to);
+          return notifier.sendEmail(course, to, opts);
         }),
       );
     }
@@ -153,7 +161,7 @@ function createPoller({ store, ntust, notifier, concurrency, now = Date.now, log
         const { prefs } = user;
         if (!prefs.email && !prefs.discord) return;
         const interval = effectiveInterval(uid, prefs);
-        if (seeded && t - (lastPolled.get(uid) ?? 0) < interval) return;
+        if (seeded && t - (lastPolled.get(uid) ?? 0) < interval * (jitter.get(uid) ?? 1)) return;
 
         let any = false;
         for (const w of courses.values()) {
@@ -168,7 +176,10 @@ function createPoller({ store, ntust, notifier, concurrency, now = Date.now, log
           entry.maxAgeMs = Math.min(entry.maxAgeMs, interval);
           entry.subscribers.push({ uid, prefs });
         }
-        if (any) lastPolled.set(uid, t);
+        if (any) {
+          lastPolled.set(uid, t);
+          jitter.set(uid, 1 + random() * POLL_JITTER);
+        }
       });
 
       if (work.size > 0) {
